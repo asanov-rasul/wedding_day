@@ -8,8 +8,22 @@
       name="description"
       content="Свадебное приглашение Расула и Фариды — 17 апреля 2027 года."
     />
+    <meta name="robots" content="noindex, nofollow" />
+    <!-- Link preview for messengers. When the site moves to another address, change both links below. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:title" content="Расул и Фарида — свадебное приглашение" />
+    <meta property="og:description" content="17 апреля 2027 года. Приглашаем вас разделить с нами радость нашего торжества!" />
+    <meta property="og:url" content="https://weddingday-six-theta.vercel.app/" />
+    <meta property="og:image" content="https://weddingday-six-theta.vercel.app/assets/media/preview.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Расул и Фарида, 17.04.2027" />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>Расул и Фарида — свадебное приглашение</title>
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="assets/fonts/GreatVibes-subset.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="styles.css" />
     <script src="script.js" defer></script>
   </head>
@@ -27,7 +41,7 @@
 
     <section class="opening-screen" id="opening-screen" aria-label="Открываем приглашение" hidden>
       <div class="opening-frame">
-        <video class="opening-video" id="opening-video" playsinline muted preload="auto">
+        <video class="opening-video" id="opening-video" poster="assets/media/envelope.webp" playsinline muted preload="auto">
           <source src="assets/media/opening.mp4" type="video/mp4" />
         </video>
       </div>
@@ -37,7 +51,7 @@
     <main class="invitation" id="invitation" hidden>
       <div class="invitation-sheet">
         <header class="hero reveal">
-          <video class="hero-video" muted loop playsinline preload="none" data-src="assets/media/swans.mp4" aria-label="Анимированный фон с лебедями">
+          <video class="hero-video" muted loop playsinline preload="none" poster="assets/media/swans-poster.webp" data-src="assets/media/swans.mp4" aria-label="Анимированный фон с лебедями">
           </video>
           <div class="hero-content">
             <p class="hero-kicker">Свадебный день</p>
@@ -72,26 +86,28 @@
         </section>
 
         <section class="schedule-section paper-panel reveal" aria-labelledby="schedule-title">
-          <img class="schedule-corner" src="assets/reference/ref_tild3236_noroot.png" alt="" />
-          <img class="ornament ornament--small" src="assets/reference/ref_tild6661_noroot.png" alt="" />
+          <img class="schedule-corner" src="assets/reference/ref_tild3236_noroot.webp" loading="lazy" alt="" />
+          <img class="ornament ornament--small" src="assets/reference/ref_tild6661_noroot.webp" loading="lazy" alt="" />
           <h2 id="schedule-title">Программа дня</h2>
-          <ol class="timeline">
-            <img class="timeline-flower" src="assets/reference/timeline-rose-small.png" alt="" />
-            <li><time>18:00</time><span>Сбор гостей</span></li>
-            <li><time>19:00</time><span>Приезд молодых</span></li>
-            <li><time>20:00</time><span>Церемония ЗАГСа</span></li>
-            <li><time>21:30</time><span>Вынос торта</span></li>
-            <li><time>22:30</time><span>Проводы молодых</span></li>
-            <li><time>22:45</time><span>Конец мероприятия</span></li>
-          </ol>
+          <div class="timeline">
+            <img class="timeline-flower" src="assets/reference/timeline-rose-small.webp" loading="lazy" alt="" />
+            <ol class="timeline-list">
+              <li><time>18:00</time><span>Сбор гостей</span></li>
+              <li><time>19:00</time><span>Приезд молодых</span></li>
+              <li><time>20:00</time><span>Церемония ЗАГСа</span></li>
+              <li><time>21:30</time><span>Вынос торта</span></li>
+              <li><time>22:30</time><span>Проводы молодых</span></li>
+              <li><time>22:45</time><span>Конец мероприятия</span></li>
+            </ol>
+          </div>
         </section>
 
         <section class="location-section reveal" aria-labelledby="location-title">
           <h2 id="location-title">Место встречи</h2>
-          <img class="ornament ornament--small" src="assets/reference/ref_tild6661_noroot.png" alt="" />
+          <img class="ornament ornament--small" src="assets/reference/ref_tild6661_noroot.webp" loading="lazy" alt="" />
           <p class="venue-name">Банкетный зал «Bagt Ýoly»</p>
           <p class="venue-address">Ашхабад, Туркменистан</p>
-          <img class="venue-illustration" src="assets/reference/venue-illustration.webp" alt="Иллюстрация банкетного зала" />
+          <img class="venue-illustration" src="assets/reference/venue-illustration.webp" loading="lazy" alt="Иллюстрация банкетного зала" />
           <div class="map-frame">
             <iframe
               title="Карта проезда к банкетному залу Bagt Ýoly"
@@ -106,7 +122,7 @@
               target="_blank"
               rel="noreferrer"
             >Открыть карту ↗</a>
-            <img class="map-frame-art" src="assets/reference/map-frame.svg" alt="" />
+            <img class="map-frame-art" src="assets/reference/map-frame.svg" loading="lazy" alt="" />
           </div>
         </section>
 
@@ -114,10 +130,9 @@
           <p class="eyebrow">До скорой встречи</p>
           <h2>Будем рады видеть вас</h2>
           <p class="closing-names">Расул <span>&amp;</span> Фарида</p>
-          <div class="photo-placeholder" role="img" aria-label="Здесь будет фотография молодожёнов">
-            <span class="placeholder-flower" aria-hidden="true">✿</span>
-            <span>Фотография молодожёнов<br />появится здесь</span>
-          </div>
+          <!-- Photo of the couple: put the file into assets/media and remove these comment marks.
+          <img class="closing-photo" src="assets/media/couple.webp" loading="lazy" alt="Расул и Фарида" />
+          -->
         </footer>
       </div>
     </main>

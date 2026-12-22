@@ -9,21 +9,24 @@ const musicToggle = document.querySelector('#music-toggle');
 const heroVideo = document.querySelector('.hero-video');
 const timeline = document.querySelector('.timeline');
 
-const weddingDate = new Date('2027-04-17T17:00:00+05:00');
+const weddingDate = new Date('2027-04-17T18:00:00+05:00');
 const criticalFonts = [
-  ['400 42px "Wedding Script"', 'Свадебный день Листайте вниз'],
-  ['400 83px "Wedding Names"', 'Расул Фарида'],
+  ['400 83px "Great Vibes"', 'Расул Фарида &'],
   ['400 27px "Wedding Serif"', '17.04.27'],
-  ['300 20px "Wedding Sans"', 'Свадебное приглашение'],
 ];
+// How long the guest may look at a video that does not move before we skip it.
+const OPENING_STALL_MS = 3500;
+const FONT_WAIT_MS = 1500;
+
 let countdownTimer;
+let openingWatchdog;
 let timelineUpdateFrame = 0;
 let openingRevealFrame = 0;
 let heroLoadingStarted = false;
-let musicLoadingStarted = false;
 let musicShouldPlay = false;
 let criticalFontsPromise;
 let revealPending = false;
+let openingFailed = false;
 
 function isMediaFullyBuffered(media) {
   if (!media || !Number.isFinite(media.duration) || media.duration <= 0 || !media.buffered.length) return false;
@@ -42,36 +45,21 @@ function startHeroVideoLoading() {
 function loadCriticalFonts() {
   if (!document.fonts?.load) return Promise.resolve();
   if (!criticalFontsPromise) {
-    criticalFontsPromise = Promise.allSettled(
+    const fonts = Promise.allSettled(
       criticalFonts.map(([font, sample]) => document.fonts.load(font, sample)),
-    ).then(() => undefined);
+    );
+    const timeout = new Promise((resolve) => { window.setTimeout(resolve, FONT_WAIT_MS); });
+    criticalFontsPromise = Promise.race([fonts, timeout]).then(() => undefined);
   }
   return criticalFontsPromise;
 }
 
-function startHeroVideoAfterFonts() {
-  loadCriticalFonts().then(startHeroVideoLoading);
-}
-
 function maybeStartHeroVideoLoading() {
-  if (isMediaFullyBuffered(openingVideo)) startHeroVideoAfterFonts();
-}
-
-function startMusicLoading() {
-  if (musicLoadingStarted || !music.dataset.src) return;
-
-  musicLoadingStarted = true;
-  music.preload = 'auto';
-  music.src = music.dataset.src;
-  music.load();
-}
-
-function maybeStartMusicLoading() {
-  if (isMediaFullyBuffered(heroVideo)) startMusicLoading();
+  if (isMediaFullyBuffered(openingVideo)) startHeroVideoLoading();
 }
 
 function playHeroWhenReady() {
-  if (!invitation.hidden && heroVideo?.currentSrc && heroVideo.readyState >= 2 && heroVideo.paused) {
+  if (!invitation.hidden && heroLoadingStarted && heroVideo.paused) {
     heroVideo.play().catch(() => {});
   }
 }
@@ -86,6 +74,28 @@ function revealNearOpeningEnd() {
   }
 
   openingRevealFrame = window.requestAnimationFrame(revealNearOpeningEnd);
+}
+
+// Opens the invitation when the envelope video fails to load or gets stuck.
+function watchOpening() {
+  let lastTime = openingVideo.currentTime;
+  let lastProgress = performance.now();
+
+  window.clearInterval(openingWatchdog);
+  openingWatchdog = window.setInterval(() => {
+    if (openingVideo.currentTime !== lastTime) {
+      lastTime = openingVideo.currentTime;
+      lastProgress = performance.now();
+    } else if (performance.now() - lastProgress >= OPENING_STALL_MS) {
+      revealPage();
+    }
+  }, 250);
+}
+
+function handleOpeningError() {
+  openingFailed = true;
+  startHeroVideoLoading();
+  if (!openingScreen.hidden) revealPage();
 }
 
 function updateTimelineFlower() {
@@ -142,8 +152,35 @@ function startCountdown() {
     element.replaceChildren(outgoing, incoming);
   }
 
+  const labels = {
+    days: ['день', 'дня', 'дней'],
+    hours: ['час', 'часа', 'часов'],
+    minutes: ['минута', 'минуты', 'минут'],
+    seconds: ['секунда', 'секунды', 'секунд'],
+  };
+  const plural = new Intl.PluralRules('ru');
+
+  function updateLabel(unit, number) {
+    const [one, few, many] = labels[unit];
+    const label = { one, few }[plural.select(number)] ?? many;
+    const element = units[unit].nextElementSibling;
+    if (element.textContent !== label) element.textContent = label;
+  }
+
+  function showWeddingStarted() {
+    window.clearInterval(countdownTimer);
+    document.querySelector('#countdown').hidden = true;
+    document.querySelector('#countdown-title').textContent = 'Этот день настал!';
+    document.querySelector('.countdown-caption').textContent = 'Спасибо, что разделяете с нами нашу радость';
+  }
+
   function update() {
-    const secondsLeft = Math.max(0, Math.floor((weddingDate.getTime() - Date.now()) / 1000));
+    const secondsLeft = Math.floor((weddingDate.getTime() - Date.now()) / 1000);
+    if (secondsLeft <= 0) {
+      showWeddingStarted();
+      return;
+    }
+
     const days = Math.floor(secondsLeft / 86400);
     const hours = Math.floor((secondsLeft % 86400) / 3600);
     const minutes = Math.floor((secondsLeft % 3600) / 60);
@@ -153,39 +190,53 @@ function startCountdown() {
     updateValue(units.hours, String(hours).padStart(2, '0'));
     updateValue(units.minutes, String(minutes).padStart(2, '0'));
     updateValue(units.seconds, String(seconds).padStart(2, '0'));
+
+    updateLabel('days', days);
+    updateLabel('hours', hours);
+    updateLabel('minutes', minutes);
+    updateLabel('seconds', seconds);
   }
 
-  update();
   countdownTimer = window.setInterval(update, 1000);
+  update();
 }
 
-function setMusicState(isPlaying) {
-  musicToggle.classList.toggle('is-playing', isPlaying);
-  musicToggle.setAttribute('aria-pressed', String(isPlaying));
-  musicToggle.setAttribute('aria-label', isPlaying ? 'Выключить музыку' : 'Включить музыку');
+// The button shows what the guest asked for; "is-loading" means the sound is still on its way.
+function updateMusicButton() {
+  musicToggle.classList.toggle('is-playing', musicShouldPlay);
+  musicToggle.classList.toggle('is-loading', musicShouldPlay && (music.paused || music.readyState < 3));
+  musicToggle.setAttribute('aria-pressed', String(musicShouldPlay));
+  musicToggle.setAttribute('aria-label', musicShouldPlay ? 'Выключить музыку' : 'Включить музыку');
 }
 
-async function playMusic() {
+// Must be called straight from a tap: phones only allow sound that a tap has started.
+function playMusic() {
   musicShouldPlay = true;
-  if (!music.getAttribute('src')) {
-    musicToggle.setAttribute('aria-pressed', 'true');
-    musicToggle.setAttribute('aria-label', 'Выключить музыку');
-    return;
+  if (!music.getAttribute('src') || music.error) {
+    music.src = music.dataset.src;
+    music.load();
   }
+  music.volume = 0.38;
 
-  try {
-    music.volume = 0.38;
-    await music.play();
-    setMusicState(true);
-  } catch {
+  music.play().catch((error) => {
+    // AbortError only means that the guest has paused before the sound began.
+    if (error.name === 'AbortError') return;
     musicShouldPlay = false;
-    setMusicState(false);
-  }
+    updateMusicButton();
+  });
+  updateMusicButton();
+}
+
+function pauseMusic() {
+  musicShouldPlay = false;
+  music.pause();
+  updateMusicButton();
 }
 
 function revealPage() {
   if (!invitation.hidden || revealPending) return;
   revealPending = true;
+  window.clearInterval(openingWatchdog);
   window.cancelAnimationFrame(openingRevealFrame);
   openingRevealFrame = 0;
 
@@ -202,8 +253,8 @@ function revealPage() {
     startCountdown();
     observeSections();
     updateTimelineFlower();
+    startHeroVideoLoading();
     playHeroWhenReady();
-    playMusic();
     window.scrollTo({ top: 0, behavior: 'auto' });
   });
 }
@@ -211,7 +262,14 @@ function revealPage() {
 function openInvitation() {
   envelopeScreen.hidden = true;
   openingScreen.hidden = false;
+  playMusic();
 
+  if (openingFailed) {
+    revealPage();
+    return;
+  }
+
+  watchOpening();
   openingVideo.currentTime = 0;
   openingVideo.play().then(() => {
     openingRevealFrame = window.requestAnimationFrame(revealNearOpeningEnd);
@@ -243,39 +301,29 @@ openButton.addEventListener('click', openInvitation);
 skipOpening.addEventListener('click', revealPage);
 openingVideo.addEventListener('ended', revealPage);
 
-musicToggle.addEventListener('click', async () => {
-  if (musicShouldPlay) {
-    musicShouldPlay = false;
-    music.pause();
-    setMusicState(false);
-  } else {
-    await playMusic();
-  }
+musicToggle.addEventListener('click', () => {
+  if (musicShouldPlay) pauseMusic();
+  else playMusic();
 });
 
-music.addEventListener('play', () => setMusicState(true));
-music.addEventListener('pause', () => setMusicState(false));
+['playing', 'waiting', 'pause'].forEach((eventName) => {
+  music.addEventListener(eventName, updateMusicButton);
+});
 
 ['progress', 'loadedmetadata', 'loadeddata', 'canplay'].forEach((eventName) => {
   openingVideo.addEventListener(eventName, maybeStartHeroVideoLoading);
-  heroVideo.addEventListener(eventName, () => {
-    maybeStartMusicLoading();
-    playHeroWhenReady();
-  });
-});
-
-music.addEventListener('canplay', () => {
-  if (musicShouldPlay && !invitation.hidden) playMusic();
+  heroVideo.addEventListener(eventName, playHeroWhenReady);
 });
 
 window.addEventListener('scroll', updateTimelineFlower, { passive: true });
 window.addEventListener('resize', updateTimelineFlower);
 
-// Keep the invitation usable if either video cannot be decoded.
-openingVideo.addEventListener('error', () => {
-  startHeroVideoAfterFonts();
-  revealPage();
-}, { once: true });
-heroVideo.addEventListener('error', startMusicLoading, { once: true });
+// Keep the invitation usable if the envelope video cannot be loaded or decoded.
+// A failed download is reported on <source>, a broken file on <video>.
+openingVideo.addEventListener('error', handleOpeningError, { once: true });
+openingVideo.querySelector('source').addEventListener('error', handleOpeningError, { once: true });
+
+loadCriticalFonts();
 maybeStartHeroVideoLoading();
 if (openingVideo.networkState === HTMLMediaElement.NETWORK_EMPTY) openingVideo.load();
+if (openingVideo.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) handleOpeningError();
