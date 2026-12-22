@@ -1,17 +1,40 @@
+/* The first file of each pair has only the letters used on the page. If the text changes,
+   the browser downloads the second one for the missing letters by itself. */
 @font-face {
   font-family: 'Great Vibes';
   src: url('assets/fonts/GreatVibes-subset.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
+  unicode-range: U+0020-0021, U+0026, U+002C, U+002E, U+0411, U+0414, U+041B-041C, U+041F-0421, U+0424, U+042D, U+0430-0435, U+0437-043E, U+0440-0443, U+0447-0448, U+044B-044C, U+044F;
+}
+
+@font-face {
+  font-family: 'Great Vibes';
+  src: url('assets/fonts/GreatVibes-rest.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0022-0025, U+0027-002B, U+002D, U+002F-0040, U+00AB, U+00BB, U+0401, U+0410, U+0412-0413, U+0415-041A, U+041D-041E, U+0422-0423, U+0425-042C, U+042E-042F, U+0436, U+043F, U+0444-0446, U+0449-044A, U+044D-044E, U+0451, U+2013-2014;
+}
+
+/* Latin and Turkmen letters: downloaded only if a heading uses them. */
+@font-face {
+  font-family: 'Great Vibes';
+  src: url('assets/fonts/GreatVibes-latin.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0041-005A, U+0061-007A, U+00C0-017F;
 }
 
 @font-face {
   font-family: 'Wedding Serif';
-  src: url('assets/fonts/Ovo-Regular.woff2') format('woff2');
+  src: url('assets/fonts/Ovo-digits.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
+  unicode-range: U+002D-002E, U+0030-003A;
 }
 
 @font-face {
@@ -25,11 +48,20 @@
 
 @font-face {
   font-family: 'Lora';
-  src: url('assets/fonts/lora-latin-400-normal.woff2') format('woff2');
+  src: url('assets/fonts/lora-latin-page.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+  unicode-range: U+0020-0021, U+0026, U+0028-0029, U+002C, U+002E, U+0030-003A, U+0042, U+0061, U+0067, U+006C, U+006F, U+0074, U+0079, U+00A0, U+00AB, U+00B7, U+00BB, U+00DD, U+2014, U+2026;
+}
+
+@font-face {
+  font-family: 'Lora';
+  src: url('assets/fonts/lora-latin-rest.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0022-0025, U+0027, U+002A-002B, U+002D, U+002F, U+003B-0041, U+0043-0060, U+0062-0066, U+0068-006B, U+006D-006E, U+0070-0073, U+0075-0078, U+007A-007E, U+00A1-00AA, U+00AC-00B6, U+00B8-00BA, U+00BC-00DC, U+00DE-00FF, U+2013, U+2018-2019, U+201C-201E;
 }
 
 :root {
@@ -63,20 +95,9 @@ body {
 
 button, a { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; }
-[hidden] { display: none !important; }
+img[data-src] { visibility: hidden; }
 
-/* The entry envelope matches the original site's narrow, full-height canvas. */
-.envelope-screen,
-.opening-screen {
-  position: fixed;
-  z-index: 20;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background: var(--cream);
-}
-
+/* The envelope itself is styled in index.html so that it appears at once. */
 .envelope-screen::before,
 .opening-screen::before {
   position: absolute;
@@ -85,29 +106,12 @@ button { font: inherit; }
   pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 24%, rgb(120 84 34 / 6%) 100%);
 }
-
-.envelope-button,
-.opening-frame {
-  width: min(100vw, 440px, 56.31svh);
-  aspect-ratio: 941 / 1671;
-}
-
-.envelope-button {
-  position: relative;
-  display: block;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.envelope-art {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
+.envelope-button:focus-visible { outline: 2px solid var(--gold); outline-offset: -4px; }
+.envelope-screen.is-waiting .envelope-hint { animation: music-wait 500ms ease-in-out infinite alternate; }
+/* Shown instead of the video when it has not been downloaded in time. */
+.opening-screen.is-leaving { pointer-events: none; animation: envelope-fade 700ms ease-in both; }
+.envelope-screen.is-leaving { pointer-events: none; animation: envelope-fade 900ms ease-in both; }
+.envelope-screen.is-leaving .envelope-button { animation: envelope-zoom 900ms ease-in both; }
 
 .bottom_flower_1, .bottom_flower_2 {
   position: absolute;
@@ -124,70 +128,9 @@ button { font: inherit; }
   left: -30px;
 }
 
-.seal-monogram {
-  position: absolute;
-  top: 51.7%;
-  left: 50%;
-  display: flex;
-  width: 21%;
-  aspect-ratio: 1;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgb(207 173 101 / 78%);
-  border-radius: 50%;
-  color: #d9bc77;
-  background: radial-gradient(circle, #70111c 0 69%, #5d0b14 73% 100%);
-  box-shadow: inset 0 0 0 3px rgb(109 11 24 / 82%), inset 0 0 0 5px rgb(193 151 70 / 48%);
-  font-family: 'Great Vibes', cursive;
-  font-size: clamp(24px, 5.2vw, 40px);
-  line-height: 1;
-  text-shadow: 0 1px 1px rgb(255 224 160 / 30%);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-.seal-monogram span { margin: 0 .04em; font-size: .62em; }
-
-.envelope-hint {
-  position: absolute;
-  top: 65.3%;
-  left: 50%;
-  width: max-content;
-  color: #75551f;
-  font-family: 'Wedding Serif', 'Lora', Georgia, serif;
-  font-size: 14px;
-  line-height: 1.5;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  transform: translateX(-50%);
-}
-
-.envelope-hint::before {
-  display: block;
-  margin-bottom: 2px;
-  content: '⌄';
-  font-family: Georgia, serif;
-  font-size: .9em;
-  text-align: center;
-}
-
-.envelope-button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
-
-.opening-screen { z-index: 21; }
-.opening-frame {
-  position: relative;
-  display: grid;
-  height: auto;
-  place-items: center;
-  overflow: hidden;
-}
-.opening-video { display: block; width: 100%; height: 100%; object-fit: cover; }
-.opening-monogram {
-  top: 50.5%;
-  width: 30%;
-  font-size: clamp(30px, 9vw, 46px);
-}
+/* See-through: the still envelope stays below until the video shows its first frame. */
+.opening-screen { z-index: 21; background: none; }
+.opening-frame { background: none; }
 .skip-opening {
   position: absolute;
   right: max(20px, env(safe-area-inset-right));
@@ -205,7 +148,6 @@ button { font: inherit; }
   width: 100%;
   min-height: 100svh;
   padding: 0 16px 45px;
-  animation: page-arrive 800ms ease both;
 }
 
 .invitation-sheet {
@@ -226,11 +168,12 @@ button { font: inherit; }
   margin: 0 auto;
   overflow: visible;
   isolation: isolate;
-  background: #eee4d3;
+  /* A tiny blurred copy of the picture, visible until the real one arrives. */
+  background: #eee4d3 url("data:image/webp;base64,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") center / cover;
   text-align: center;
 }
 
-.hero-video {
+.hero-picture, .hero-video {
   position: absolute;
   z-index: -2;
   inset: 0;
@@ -239,6 +182,8 @@ button { font: inherit; }
   object-fit: cover;
   object-position: center;
 }
+.hero-video { opacity: 0; transition: opacity 900ms ease; }
+.hero-video.is-ready { opacity: 1; }
 
 .hero::after {
   position: absolute;
@@ -257,7 +202,7 @@ button { font: inherit; }
   width: 100%;
   margin: 0;
   color: #9e742f;
-  font-family: 'Great Vibes', cursive;
+  font-family: 'Great Vibes', Georgia, serif;
   font-size: clamp(31px, 8vw, 42px);
   line-height: 1;
 }
@@ -283,7 +228,7 @@ button { font: inherit; }
   gap: 0;
   margin: 0;
   color: #a77c32;
-  font-family: 'Great Vibes', cursive;
+  font-family: 'Great Vibes', Georgia, serif;
   font-size: clamp(65px, 17vw, 83px);
   font-weight: 400;
   line-height: .93;
@@ -302,7 +247,7 @@ button { font: inherit; }
   gap: 3px;
   width: max-content;
   color: #a37b3f;
-  font-family: 'Great Vibes', cursive;
+  font-family: 'Great Vibes', Georgia, serif;
   font-size: clamp(25px, 6.5vw, 34px);
   line-height: 1;
   text-decoration: none;
@@ -336,13 +281,13 @@ button { font: inherit; }
   max-width: 440px;
   margin: 0 0 14px;
   color: var(--gold);
-  font-family: 'Great Vibes', cursive;
+  font-family: 'Great Vibes', Georgia, serif;
   font-size: 44px;
   font-weight: 400;
   line-height: 1;
 }
 .welcome > p:not(.eyebrow):not(.welcome-signature) { max-width: 430px; margin: 0; font-size: 21px; line-height: 1.3; }
-.welcome-signature { z-index: 1; margin: 17px 0 0; color: var(--gold); font-family: 'Great Vibes', cursive; font-size: 38px; }
+.welcome-signature { z-index: 1; margin: 17px 0 0; color: var(--gold); font-family: 'Great Vibes', Georgia, serif; font-size: 38px; }
 .welcome .eyebrow, .welcome h2, .welcome > p:not(.paper-flower) { opacity: 0; transform: translateY(14px); transition: opacity 700ms ease, transform 800ms cubic-bezier(.2, .7, .2, 1); }
 .welcome.is-visible .eyebrow, .welcome.is-visible h2, .welcome.is-visible > p:not(.paper-flower) { opacity: 1; transform: translateY(0); }
 .welcome.is-visible h2 { transition-delay: 80ms; }
@@ -363,7 +308,7 @@ button { font: inherit; }
 .closing h2 {
   margin: 0 0 19px;
   color: #a17b3c;
-  font-family: 'Great Vibes', cursive;
+  font-family: 'Great Vibes', Georgia, serif;
   font-size: clamp(36px, 8vw, 44px);
   font-weight: 400;
   line-height: 1.06;
@@ -423,13 +368,18 @@ button { font: inherit; }
 .location-section.is-visible .venue-illustration { transition-delay: 280ms; }
 .location-section.is-visible .map-frame { transition-delay: 380ms; }
 .map-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+.map-load { position: absolute; inset: 0; display: grid; place-items: end center; width: 100%; padding: 0 0 34px; border: 0; background: url('assets/reference/map-placeholder.svg') center / cover; cursor: pointer; }
+.map-frame iframe { opacity: 0; transition: opacity 500ms ease; }
+.map-frame iframe.is-ready { position: relative; z-index: 1; opacity: 1; }
+.map-frame-art { z-index: 2; }
+.map-load span { padding: 11px 22px; border-radius: 999px; color: #fff; background: var(--deep-red); font-family: 'Lora', Georgia, serif; font-size: 17px; }
 .map-frame-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .map-open { position: absolute; z-index: 2; top: 14px; left: 14px; padding: 5px 9px; border-radius: 4px; color: #3d6388; background: rgb(255 255 255 / 90%); font-family: Arial, sans-serif; font-size: 13px; text-decoration: none; }
 
 .closing { position: relative; padding: 57px 28px 35px; overflow: hidden; text-align: center; }
 .closing .eyebrow { position: relative; margin: 0 0 8px; color: var(--gold); font-size: 15px; letter-spacing: .14em; }
 .closing h2 { position: relative; margin-bottom: 3px; }
-.closing-names { position: relative; margin: 0 0 24px; color: var(--gold); font-family: 'Great Vibes', cursive; font-size: 48px; }
+.closing-names { position: relative; margin: 0 0 24px; color: var(--gold); font-family: 'Great Vibes', Georgia, serif; font-size: 48px; }
 .closing-names span { font-size: .64em; }
 .closing-photo { display: block; width: min(100%, 430px); height: auto; margin: 0 auto; border: 1px solid rgb(167 128 55 / 55%); }
 .closing .eyebrow, .closing h2, .closing-names, .closing-photo, .closing-date { opacity: 0; transform: translateY(14px); transition: opacity 700ms ease, transform 800ms cubic-bezier(.2, .7, .2, 1); }
@@ -454,10 +404,13 @@ button { font: inherit; }
 .music-toggle.is-loading span { animation: music-wait 900ms ease-in-out infinite alternate; }
 
 .reveal { opacity: 0; transform: translateY(22px); transition: opacity 750ms ease, transform 850ms cubic-bezier(.2, .7, .2, 1); }
+/* The first screen is there at once, without fading in from an empty page. */
+.hero.reveal { opacity: 1; transform: none; transition: none; }
 .reveal.is-visible { opacity: 1; transform: translateY(0); }
 
 @keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes page-arrive { from { opacity: 0; } to { opacity: 1; } }
+@keyframes envelope-fade { 30% { opacity: 1; } to { opacity: 0; } }
+@keyframes envelope-zoom { to { transform: scale(1.35); } }
 @keyframes music-wait { to { opacity: .3; } }
 @keyframes cue-bob { 50% { transform: translateY(5px); } }
 @keyframes countdown-roll-out { to { opacity: .15; transform: translateY(-105%); } }
@@ -500,7 +453,6 @@ button { font: inherit; }
   .hero-date { font-size: 22px; }
   .hero h1 { font-size: 62px; }
   .scroll-cue { font-size: 26px; }
-  .envelope-hint { font-size: clamp(9px, 3.4svh, 14px); letter-spacing: .04em; }
 }
 
 @media (prefers-reduced-motion: reduce) {

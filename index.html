@@ -23,27 +23,50 @@
     <meta name="twitter:card" content="summary_large_image" />
     <title>Расул и Фарида — свадебное приглашение</title>
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="assets/fonts/GreatVibes-subset.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="styles.css" />
-    <script src="script.js" defer></script>
+    <!-- Everything the envelope needs is in this file, so it shows up before anything else is downloaded. -->
+    <style>
+      [hidden] { display: none !important; }
+      html, body { margin: 0; background: #f9f0e0; }
+      .envelope-screen, .opening-screen { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; overflow: hidden; background: #f9f0e0; }
+      .envelope-button, .opening-frame { position: relative; display: block; box-sizing: border-box; width: min(100vw, 440px, 56.31svh); aspect-ratio: 941 / 1671; padding: 0; overflow: hidden; border: 0; background: #e9dfd4; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      /* A tiny copy of the envelope (about 2 KB), softly blurred until the sharp one arrives. */
+      .envelope-button::before { position: absolute; inset: 0; content: ''; background: url("data:image/webp;base64,UklGRigDAABXRUJQVlA4IBwDAABwFwCdASpuAMMAPsFgqFCnpaQnIpSZcPAYCWdIwAF0tXoy3NM20cJbjwvZ1ZXO9xdxSaXNr+j91eJso1IC+/Tet60FK4D9BuVsdGtZo0OKto6swRQxCOVrNBhfRhPivbKPbjJYEOaNzKjjPKp2hHO4mpCXsTAHEmenQtU2M7GbqhTq8cP4aS4K5FDzu0J5E/VJyTtPCa5Ij1OMeOJCxl+La4UDwJyVu8lk7nCN0Kknn4/zhcSkObKmV+oBF/9mRlA44VEAAP7x0eNbgpGUwC8wQFCB515ddfM8XPGjWEkUGHvYscQHqeZyVBo+FBPSqxkrMAlfcMI/eoPrBoEgNOMVCNqxUJ1b05dgQrJTP1I9uWWS9CcFgmTvYATI2ue54v8LBujAKXmOs/hyUs+m2xZXsVhhVa8Hv/Ea2lnLZbGPIGCAMdtFNzoTp/GT9oFmhvVCiTDPXdmKMUowXOqWm1EYXpJ804KhkVvPwlv3QDQT9oCgYWU+noVZ5fWnRId4PCfw8pii1vxzyzDDfd8eS/uhMcHuInG/TDmGV4BJolFJG5hEuHT1NIxylzPmEj7wVIXEFoNokwPna9k95OshNWg98L3bwq/bKFPWbwjYJ9UNPJXd9WRtoOJPdDDTtmVp2KRMey5s5fwv6bwm+KNk3i2LLwOxhlnNSa1rRaw8nKsoUnLqVM7RgFyTCDentE7zz/njKX3BlRPsOnuUnj0oKslZO18CWDpRGGwrUBq1VtQMq2bwH4BI883efYCA82oTkNiLB/JAS+cNDBdaK4kHcBkI6jyQMjYcq0F9vP5Fa4uzzSUp1PUjN7qax/3x5VTHPlVJXgOGYGTIWVuTNJadnTKFPwow08BYfgWCmRusTzfT02WKJItM6eEiUxrz2vHcAOetc9HS0+wDt0z2Nsvt6X/R/jDRaYEWjdTcs09kwkzGRIl6thsI8EnHjz+QiFHrnuZ9JoE3ApcMPLq1uy6AXa09IkIKACP/vAqS7lY09S2iFaNAEVz1iawWegwHGyqLsR1nE2DTCzeeuZ6GwJfXmHI85LqQrZriV9hNvAAA") center / 100% 100%; filter: blur(3px); }
+      .envelope-art { position: relative; }
+      .envelope-art, .opening-video { display: block; width: 100%; height: 100%; object-fit: cover; }
+      .envelope-hint { position: absolute; top: 65.3%; left: 50%; width: max-content; color: #75551f; font: 400 14px/1.5 Georgia, 'Noto Serif', serif; letter-spacing: .1em; text-transform: uppercase; transform: translateX(-50%); }
+      .envelope-hint::before { display: block; margin-bottom: 2px; content: '⌄'; font-size: .9em; text-align: center; }
+      @media (orientation: landscape) and (max-height: 620px) { .envelope-hint { font-size: clamp(9px, 3.4svh, 14px); letter-spacing: .04em; } }
+    </style>
+    <script>
+      // On a bad connection a file can fail to arrive: ask for it once more.
+      function retryStyle(link) { link.onerror = null; link.href = 'styles.css?v=3&retry'; }
+      function retryScript(old) { var s = document.createElement('script'); s.src = 'script.js?v=3&retry'; document.head.appendChild(s); }
+    </script>
+    <!-- After changing styles.css or script.js raise the number after ?v= so that guests get the new file. -->
+    <script src="script.js?v=3" defer onerror="retryScript(this)"></script>
   </head>
   <body>
     <section class="envelope-screen" id="envelope-screen" aria-label="Конверт с приглашением">
-      <button class="envelope-button" id="open-invitation" type="button" aria-label="Открыть приглашение">
+      <button class="envelope-button" id="open-invitation" type="button" aria-label="Открыть приглашение" onclick="window.tappedEarly = true">
         <img
           class="envelope-art"
-          src="assets/media/envelope.webp"
-          alt="Светлый свадебный конверт с сургучной печатью"
+          src="assets/media/envelope-light.webp"
+          data-full="assets/media/envelope.webp"
+          width="941" height="1671"
+          fetchpriority="high"
+          onerror="this.onerror = null; this.src += '?retry'"
+          alt=""
         />
         <span class="envelope-hint">Нажмите, чтобы открыть</span>
       </button>
     </section>
 
+    <!-- media="print" lets the envelope show up without waiting for this file. -->
+    <link rel="stylesheet" href="styles.css?v=3" media="print" fetchpriority="high" onload="this.media = 'all'; window.stylesReady = true" onerror="retryStyle(this)" />
+
     <section class="opening-screen" id="opening-screen" aria-label="Открываем приглашение" hidden>
       <div class="opening-frame">
-        <video class="opening-video" id="opening-video" poster="assets/media/envelope.webp" playsinline muted preload="auto">
-          <source src="assets/media/opening.mp4" type="video/mp4" />
-        </video>
+        <video class="opening-video" id="opening-video" data-src="assets/media/opening-light.mp4" data-full="assets/media/opening.mp4" playsinline muted></video>
       </div>
       <button class="skip-opening" id="skip-opening" type="button">Перейти к приглашению</button>
     </section>
@@ -51,8 +74,8 @@
     <main class="invitation" id="invitation" hidden>
       <div class="invitation-sheet">
         <header class="hero reveal">
-          <video class="hero-video" muted loop playsinline preload="none" poster="assets/media/swans-poster.webp" data-src="assets/media/swans.mp4" aria-label="Анимированный фон с лебедями">
-          </video>
+          <img class="hero-picture" data-src="assets/media/swans-poster-light.webp" data-full="assets/media/swans-poster.webp" alt="" />
+          <video class="hero-video" id="hero-video" data-src="assets/media/swans-light.mp4" data-full="assets/media/swans.mp4" muted loop playsinline aria-hidden="true"></video>
           <div class="hero-content">
             <p class="hero-kicker">Свадебный день</p>
             <p class="hero-date">17.04.27</p>
@@ -60,8 +83,8 @@
             <p class="hero-note">Две судьбы — одна история</p>
           </div>
           <a class="scroll-cue" href="#welcome">Листайте вниз <span aria-hidden="true">⌄</span></a>
-          <img src="assets/reference/noroot.png.webp" alt="" class="bottom_flower_1">
-          <img src="assets/reference/noroot.png (1).webp" alt="" class="bottom_flower_2">
+          <img data-src="assets/reference/flower-right.webp" alt="" class="bottom_flower_1" />
+          <img data-src="assets/reference/flower-left.webp" alt="" class="bottom_flower_2" />
         </header>
 
         <section class="welcome paper-panel reveal" id="welcome">
@@ -86,11 +109,11 @@
         </section>
 
         <section class="schedule-section paper-panel reveal" aria-labelledby="schedule-title">
-          <img class="schedule-corner" src="assets/reference/ref_tild3236_noroot.webp" loading="lazy" alt="" />
-          <img class="ornament ornament--small" src="assets/reference/ref_tild6661_noroot.webp" loading="lazy" alt="" />
+          <img class="schedule-corner" data-src="assets/reference/ref_tild3236_noroot.webp" alt="" />
+          <img class="ornament ornament--small" data-src="assets/reference/ref_tild6661_noroot.webp" alt="" />
           <h2 id="schedule-title">Программа дня</h2>
           <div class="timeline">
-            <img class="timeline-flower" src="assets/reference/timeline-rose-small.webp" loading="lazy" alt="" />
+            <img class="timeline-flower" data-src="assets/reference/timeline-rose-small.webp" alt="" />
             <ol class="timeline-list">
               <li><time>18:00</time><span>Сбор гостей</span></li>
               <li><time>19:00</time><span>Приезд молодых</span></li>
@@ -104,25 +127,22 @@
 
         <section class="location-section reveal" aria-labelledby="location-title">
           <h2 id="location-title">Место встречи</h2>
-          <img class="ornament ornament--small" src="assets/reference/ref_tild6661_noroot.webp" loading="lazy" alt="" />
+          <img class="ornament ornament--small" data-src="assets/reference/ref_tild6661_noroot.webp" alt="" />
           <p class="venue-name">Банкетный зал «Bagt&nbsp;Ýoly»</p>
           <p class="venue-address">Ашхабад, Туркменистан</p>
-          <img class="venue-illustration" src="assets/reference/venue-illustration.webp" loading="lazy" alt="Иллюстрация банкетного зала" />
+          <img class="venue-illustration" data-src="assets/reference/venue-illustration.webp" alt="Иллюстрация банкетного зала" />
           <div class="map-frame">
-            <iframe
-              title="Карта проезда к банкетному залу Bagt Ýoly"
-              src="https://www.google.com/maps?q=37.9294794,58.3670686&amp;z=17&amp;output=embed"
-              loading="lazy"
-              referrerpolicy="no-referrer-when-downgrade"
-              allowfullscreen
-            ></iframe>
+            <!-- Google Maps is heavy, so it is loaded only when the guest asks for it. -->
+            <button class="map-load" id="map-load" type="button" data-title="Карта проезда к банкетному залу Bagt Ýoly" data-src="https://www.google.com/maps?q=37.9294794,58.3670686&amp;z=17&amp;output=embed">
+              <span>Показать карту</span>
+            </button>
             <a
               class="map-open"
               href="https://www.google.com/maps/place/%D0%91%D0%B0%D0%BD%D0%BA%D0%B5%D1%82%D0%BD%D1%8B%D0%B9+%D0%B7%D0%B0%D0%BB+%22Bagt+%C3%9Doly%22/@37.929328,58.3675699,214m/data=!3m1!1e3!4m6!3m5!1s0x3f700206b49ab5dd:0xca2885a408dbd63a!8m2!3d37.9294794!4d58.3670686!16s%2Fg%2F11g6ywtb3s?entry=ttu&amp;g_ep=EgoyMDI2MTExMC4wIKXMDSoASAFQAw%3D%3D"
               target="_blank"
               rel="noreferrer"
             >Открыть карту ↗</a>
-            <img class="map-frame-art" src="assets/reference/map-frame.svg" loading="lazy" alt="" />
+            <img class="map-frame-art" data-src="assets/reference/map-frame.svg" alt="" />
           </div>
         </section>
 
@@ -131,13 +151,13 @@
           <h2>Будем рады видеть вас</h2>
           <p class="closing-names">Расул <span>&amp;</span> Фарида</p>
           <!-- Photo of the couple: put the file into assets/media and remove these comment marks.
-          <img class="closing-photo" src="assets/media/couple.webp" loading="lazy" alt="Расул и Фарида" />
+          <img class="closing-photo" data-src="assets/media/couple.webp" alt="Расул и Фарида" />
           -->
         </footer>
       </div>
     </main>
 
-    <audio id="background-music" data-src="assets/media/music.mp3" loop preload="none"></audio>
+    <audio id="background-music" data-src="assets/media/music-light.m4a" data-full="assets/media/music.mp3" loop preload="none"></audio>
     <button class="music-toggle" id="music-toggle" type="button" aria-label="Включить музыку" aria-pressed="false" hidden>
       <span aria-hidden="true"></span>
     </button>

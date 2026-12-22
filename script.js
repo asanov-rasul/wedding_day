@@ -1,4 +1,5 @@
 const envelopeScreen = document.querySelector('#envelope-screen');
+const envelopeArt = document.querySelector('.envelope-art');
 const openingScreen = document.querySelector('#opening-screen');
 const invitation = document.querySelector('#invitation');
 const openButton = document.querySelector('#open-invitation');
@@ -6,96 +7,212 @@ const openingVideo = document.querySelector('#opening-video');
 const skipOpening = document.querySelector('#skip-opening');
 const music = document.querySelector('#background-music');
 const musicToggle = document.querySelector('#music-toggle');
-const heroVideo = document.querySelector('.hero-video');
+const heroVideo = document.querySelector('#hero-video');
+const mapButton = document.querySelector('#map-load');
 const timeline = document.querySelector('.timeline');
 
 const weddingDate = new Date('2027-04-17T18:00:00+05:00');
-const criticalFonts = [
-  ['400 83px "Great Vibes"', 'Расул Фарида &'],
-  ['400 27px "Wedding Serif"', '17.04.27'],
-];
-// How long the guest may look at a video that does not move before we skip it.
-const OPENING_STALL_MS = 3500;
-const FONT_WAIT_MS = 1500;
+
+// Loading rules for slow connections:
+// 1. The guest never waits for a video. Pictures come first; a video or the music
+//    is switched on only after it has been downloaded completely, so it cannot stutter.
+// 2. Files are downloaded in order of importance, not all at once.
+// 3. Every heavy file has two versions: data-full (best quality) and a lighter one
+//    for connections slower than FAST_BYTES_PER_SECOND.
+const FAST_BYTES_PER_SECOND = 90 * 1024;
+const VERY_SLOW_BYTES_PER_SECOND = 22 * 1024; // the envelope video would not arrive in time anyway
+const OPENING_WAIT_MS = 1500; // wait for the envelope video only if it needs less than this
+const STALL_MS = 12000; // no data for this long means the connection has dropped
+const ATTEMPTS = 4;
+// A moment of silence. Phones allow sound only after a tap, so it is played on the tap
+// and the real music takes its place as soon as it is ready.
+const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
+const saveData = Boolean(navigator.connection?.saveData);
 
 let countdownTimer;
-let openingWatchdog;
 let timelineUpdateFrame = 0;
-let openingRevealFrame = 0;
-let heroLoadingStarted = false;
+let opened = false;
+let musicUrl = '';
 let musicShouldPlay = false;
-let criticalFontsPromise;
-let revealPending = false;
-let openingFailed = false;
 
-function isMediaFullyBuffered(media) {
-  if (!media || !Number.isFinite(media.duration) || media.duration <= 0 || !media.buffered.length) return false;
-  return media.buffered.start(0) <= 0.1 && media.buffered.end(media.buffered.length - 1) >= media.duration - 0.15;
+let bytesPerSecond = 0;
+
+// The first estimate comes from the files that the browser has already received.
+function measureFirstFiles() {
+  const files = performance.getEntriesByType('resource').filter((entry) => entry.encodedBodySize > 0);
+  if (!files.length) return;
+  const bytes = files.reduce((sum, entry) => sum + entry.encodedBodySize, 0);
+  const start = Math.min(...files.map((entry) => entry.startTime));
+  const end = Math.max(...files.map((entry) => entry.responseEnd));
+  bytesPerSecond = bytes / Math.max(0.001, (end - start) / 1000);
 }
 
-function startHeroVideoLoading() {
-  if (heroLoadingStarted || !heroVideo?.dataset.src) return;
-
-  heroLoadingStarted = true;
-  heroVideo.preload = 'auto';
-  heroVideo.src = heroVideo.dataset.src;
-  heroVideo.load();
+function isFast() {
+  return !saveData && bytesPerSecond >= FAST_BYTES_PER_SECOND;
 }
 
-function loadCriticalFonts() {
-  if (!document.fonts?.load) return Promise.resolve();
-  if (!criticalFontsPromise) {
-    const fonts = Promise.allSettled(
-      criticalFonts.map(([font, sample]) => document.fonts.load(font, sample)),
-    );
-    const timeout = new Promise((resolve) => { window.setTimeout(resolve, FONT_WAIT_MS); });
-    criticalFontsPromise = Promise.race([fonts, timeout]).then(() => undefined);
-  }
-  return criticalFontsPromise;
+function bestVersion(element) {
+  return isFast() && element.dataset.full ? element.dataset.full : element.dataset.src;
 }
 
-function maybeStartHeroVideoLoading() {
-  if (isMediaFullyBuffered(openingVideo)) startHeroVideoLoading();
-}
+const sleep = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms); });
 
-function playHeroWhenReady() {
-  if (!invitation.hidden && heroLoadingStarted && heroVideo.paused) {
-    heroVideo.play().catch(() => {});
-  }
-}
+// Downloads a whole file, starting again if the connection drops.
+function download(url) {
+  const job = { loaded: 0, total: 0, startedAt: performance.now(), cancelled: false, url: '' };
+  let controller;
 
-function revealNearOpeningEnd() {
-  openingRevealFrame = 0;
-  const remaining = openingVideo.duration - openingVideo.currentTime;
+  async function attempt() {
+    controller = new AbortController();
+    let stallTimer;
+    const watch = () => {
+      window.clearTimeout(stallTimer);
+      stallTimer = window.setTimeout(() => controller.abort(), STALL_MS);
+    };
 
-  if (Number.isFinite(remaining) && remaining <= 0.5) {
-    revealPage();
-    return;
-  }
+    job.loaded = 0;
+    job.startedAt = performance.now();
+    watch();
+    try {
+      const response = await fetch(url, { signal: controller.signal, priority: 'low' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      job.total = Number(response.headers.get('content-length')) || 0;
 
-  openingRevealFrame = window.requestAnimationFrame(revealNearOpeningEnd);
-}
-
-// Opens the invitation when the envelope video fails to load or gets stuck.
-function watchOpening() {
-  let lastTime = openingVideo.currentTime;
-  let lastProgress = performance.now();
-
-  window.clearInterval(openingWatchdog);
-  openingWatchdog = window.setInterval(() => {
-    if (openingVideo.currentTime !== lastTime) {
-      lastTime = openingVideo.currentTime;
-      lastProgress = performance.now();
-    } else if (performance.now() - lastProgress >= OPENING_STALL_MS) {
-      revealPage();
+      const reader = response.body.getReader();
+      const chunks = [];
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        job.loaded += value.length;
+        watch();
+      }
+      bytesPerSecond = job.loaded / Math.max(0.001, (performance.now() - job.startedAt) / 1000);
+      return URL.createObjectURL(new Blob(chunks, { type: response.headers.get('content-type') || '' }));
+    } finally {
+      window.clearTimeout(stallTimer);
     }
-  }, 250);
+  }
+
+  job.done = (async () => {
+    for (let i = 1; i <= ATTEMPTS && !job.cancelled; i += 1) {
+      try {
+        job.url = await attempt();
+        return job.url;
+      } catch {
+        if (!job.cancelled && i < ATTEMPTS) await sleep(1000 * i);
+      }
+    }
+    return '';
+  })();
+
+  job.cancel = () => {
+    job.cancelled = true;
+    controller?.abort();
+  };
+  job.remainingMs = () => {
+    if (job.url) return 0;
+    if (!job.loaded || !job.total) return Infinity;
+    return (job.total - job.loaded) * ((performance.now() - job.startedAt) / job.loaded);
+  };
+  return job;
 }
 
-function handleOpeningError() {
-  openingFailed = true;
-  startHeroVideoLoading();
-  if (!openingScreen.hidden) revealPage();
+// Shows a picture only when it is complete, so it never appears in strips.
+async function showPicture(image, url = bestVersion(image)) {
+
+  for (let i = 1; i <= ATTEMPTS; i += 1) {
+    const loader = new Image();
+    const loaded = new Promise((resolve) => {
+      loader.onload = () => resolve(true);
+      loader.onerror = () => resolve(false);
+    });
+    loader.src = i === 1 ? url : `${url}?retry=${i}`;
+
+    if (await Promise.race([loaded, sleep(STALL_MS)])) {
+      image.src = loader.src;
+      image.removeAttribute('data-src');
+      return;
+    }
+    await sleep(1000 * i);
+  }
+}
+
+function loadHeadingFonts() {
+  if (!document.fonts?.load) return Promise.resolve();
+  return Promise.allSettled([
+    document.fonts.load('400 83px "Great Vibes"', 'Расул'),
+    document.fonts.load('400 27px "Wedding Serif"', '17.04.27'),
+  ]);
+}
+
+// A browser does not ask again for a font that has failed to arrive.
+// Adding the same style sheet once more makes it do so.
+let fontRetries = 0;
+let fontRetryPending = false;
+
+document.fonts?.addEventListener?.('loadingerror', async () => {
+  if (fontRetryPending || fontRetries >= ATTEMPTS) return;
+  fontRetryPending = true;
+  fontRetries += 1;
+  await sleep(1000 * fontRetries);
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = `styles.css?v=3&fonts=${fontRetries}`;
+  document.head.append(link);
+  fontRetryPending = false;
+});
+
+let openingJob;
+
+async function loadEverything() {
+  if (!envelopeArt.complete) {
+    await Promise.race([
+      new Promise((resolve) => { envelopeArt.addEventListener('load', resolve, { once: true }); }),
+      sleep(8000),
+    ]);
+  }
+
+  measureFirstFiles();
+  if (isFast()) showPicture(envelopeArt, envelopeArt.dataset.full);
+
+  // The envelope video goes first: the next pictures arrive while it is playing.
+  const videoFirst = bytesPerSecond >= VERY_SLOW_BYTES_PER_SECOND;
+  if (videoFirst) await loadOpeningVideo();
+
+  // What the guest sees next.
+  const heroPicture = showPicture(document.querySelector('.hero-picture'));
+  await Promise.race([Promise.all([heroPicture, loadHeadingFonts()]), sleep(15000)]);
+
+  if (!videoFirst) await loadOpeningVideo();
+
+  // The rest of the page from top to bottom.
+  new Image().src = 'assets/reference/ref_tild3134_623915249_2629494717.webp';
+  for (const image of document.querySelectorAll('img[data-src]')) await showPicture(image);
+
+  // Sound and moving background come last.
+  if (!musicUrl) await loadMusic();
+  if (!saveData) await loadHeroVideo();
+}
+
+async function loadOpeningVideo() {
+  if (opened || saveData) return;
+  openingJob = download(bestVersion(openingVideo));
+  const url = await openingJob.done;
+  if (url && !openingVideo.src) openingVideo.src = url;
+}
+
+async function loadHeroVideo() {
+  const url = await download(bestVersion(heroVideo)).done;
+  if (!url) return;
+
+  heroVideo.addEventListener('playing', () => heroVideo.classList.add('is-ready'), { once: true });
+  heroVideo.src = url;
+  playHero();
+}
+
+function playHero() {
+  if (!invitation.hidden && heroVideo.src && heroVideo.paused) heroVideo.play().catch(() => {});
 }
 
 function updateTimelineFlower() {
@@ -203,24 +320,39 @@ function startCountdown() {
 
 // The button shows what the guest asked for; "is-loading" means the sound is still on its way.
 function updateMusicButton() {
+  const sounding = Boolean(musicUrl) && music.src === musicUrl && !music.paused;
   musicToggle.classList.toggle('is-playing', musicShouldPlay);
-  musicToggle.classList.toggle('is-loading', musicShouldPlay && (music.paused || music.readyState < 3));
+  musicToggle.classList.toggle('is-loading', musicShouldPlay && !sounding);
   musicToggle.setAttribute('aria-pressed', String(musicShouldPlay));
   musicToggle.setAttribute('aria-label', musicShouldPlay ? 'Выключить музыку' : 'Включить музыку');
 }
 
-// Must be called straight from a tap: phones only allow sound that a tap has started.
+let musicLoading;
+
+function loadMusic() {
+  musicLoading ??= download(bestVersion(music)).done.then((url) => {
+    musicUrl = url;
+    if (!url) {
+      musicLoading = undefined;
+      musicShouldPlay = false;
+      updateMusicButton();
+    } else if (musicShouldPlay) {
+      playMusic();
+    }
+  });
+  return musicLoading;
+}
+
 function playMusic() {
   musicShouldPlay = true;
-  if (!music.getAttribute('src') || music.error) {
-    music.src = music.dataset.src;
-    music.load();
-  }
+  const source = musicUrl || SILENCE;
+  if (music.src !== source) music.src = source;
+  music.loop = source !== SILENCE;
   music.volume = 0.38;
 
   music.play().catch((error) => {
-    // AbortError only means that the guest has paused before the sound began.
-    if (error.name === 'AbortError') return;
+    // AbortError only means that the sound was paused or replaced before it began.
+    if (error.name === 'AbortError' || source === SILENCE) return;
     musicShouldPlay = false;
     updateMusicButton();
   });
@@ -233,49 +365,95 @@ function pauseMusic() {
   updateMusicButton();
 }
 
-function revealPage() {
-  if (!invitation.hidden || revealPending) return;
-  revealPending = true;
-  window.clearInterval(openingWatchdog);
-  window.cancelAnimationFrame(openingRevealFrame);
-  openingRevealFrame = 0;
+function showInvitation() {
+  if (!invitation.hidden) return;
 
-  loadCriticalFonts().finally(() => {
-    revealPending = false;
-    if (!invitation.hidden) return;
-
-    window.clearInterval(countdownTimer);
-    openingVideo.pause();
-    envelopeScreen.hidden = true;
-    openingScreen.hidden = true;
-    invitation.hidden = false;
-    musicToggle.hidden = false;
-    startCountdown();
-    observeSections();
-    updateTimelineFlower();
-    startHeroVideoLoading();
-    playHeroWhenReady();
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  });
+  invitation.hidden = false;
+  musicToggle.hidden = false;
+  startCountdown();
+  observeSections();
+  updateTimelineFlower();
+  playHero();
+  window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
-function openInvitation() {
-  envelopeScreen.hidden = true;
+// Opens the envelope without the video: it comes closer and melts into the first page.
+function openWithoutVideo() {
+  openingJob?.cancel();
+  showInvitation();
+  envelopeScreen.classList.remove('is-waiting');
+  envelopeScreen.classList.add('is-leaving');
+  window.setTimeout(() => { envelopeScreen.hidden = true; }, 900);
+}
+
+function openWithVideo() {
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    window.clearInterval(timer);
+    openingVideo.pause();
+    showInvitation();
+    envelopeScreen.hidden = true;
+    openingScreen.classList.add('is-leaving');
+    window.setTimeout(() => { openingScreen.hidden = true; }, 700);
+  };
+
+  const startedAt = performance.now();
+  const timer = window.setInterval(() => {
+    const elapsed = performance.now() - startedAt;
+    const nearEnd = openingVideo.duration - openingVideo.currentTime <= 0.5;
+    const stuck = elapsed > 1200 && openingVideo.currentTime === 0;
+    if (nearEnd || stuck || elapsed > 6000) finish();
+  }, 50);
+
+  // The still envelope stays underneath until the video really moves.
+  openingVideo.addEventListener('ended', finish, { once: true });
+  skipOpening.addEventListener('click', finish, { once: true });
   openingScreen.hidden = false;
+  openingVideo.play().catch(finish);
+}
+
+async function openInvitation() {
+  if (opened) return;
+  opened = true;
   playMusic();
 
-  if (openingFailed) {
-    revealPage();
-    return;
+  // Without the styles the invitation would be a heap of text.
+  for (let i = 0; i < 100 && !window.stylesReady; i += 1) await sleep(100);
+
+  if (openingJob && !openingJob.url && openingJob.remainingMs() <= OPENING_WAIT_MS) {
+    envelopeScreen.classList.add('is-waiting');
+    await Promise.race([openingJob.done, sleep(OPENING_WAIT_MS + 300)]);
   }
 
-  watchOpening();
-  openingVideo.currentTime = 0;
-  openingVideo.play().then(() => {
-    openingRevealFrame = window.requestAnimationFrame(revealNearOpeningEnd);
-  }).catch(() => {
-    window.setTimeout(revealPage, 900);
-  });
+  if (openingJob?.url) {
+    if (!openingVideo.src) openingVideo.src = openingJob.url;
+    openWithVideo();
+  } else {
+    openWithoutVideo();
+  }
+}
+
+function showMap() {
+  const frame = document.createElement('iframe');
+  frame.title = mapButton.dataset.title;
+  frame.src = mapButton.dataset.src;
+  frame.referrerPolicy = 'no-referrer-when-downgrade';
+  frame.allowFullscreen = true;
+  const label = mapButton.querySelector('span');
+  label.textContent = 'Карта загружается…';
+  // The drawing stays until Google has had a moment to paint the map.
+  frame.addEventListener('load', async () => {
+    await sleep(1500);
+    frame.classList.add('is-ready');
+    await sleep(600);
+    mapButton.remove();
+  }, { once: true });
+  window.setTimeout(() => {
+    if (!frame.classList.contains('is-ready')) label.textContent = 'Интернет медленный, подождите…';
+  }, 15000);
+  mapButton.before(frame);
 }
 
 function observeSections() {
@@ -298,32 +476,21 @@ function observeSections() {
 }
 
 openButton.addEventListener('click', openInvitation);
-skipOpening.addEventListener('click', revealPage);
-openingVideo.addEventListener('ended', revealPage);
+mapButton.addEventListener('click', showMap, { once: true });
 
 musicToggle.addEventListener('click', () => {
-  if (musicShouldPlay) pauseMusic();
-  else playMusic();
+  if (musicShouldPlay) {
+    pauseMusic();
+  } else {
+    playMusic();
+    if (!musicUrl) loadMusic();
+  }
 });
-
-['playing', 'waiting', 'pause'].forEach((eventName) => {
-  music.addEventListener(eventName, updateMusicButton);
-});
-
-['progress', 'loadedmetadata', 'loadeddata', 'canplay'].forEach((eventName) => {
-  openingVideo.addEventListener(eventName, maybeStartHeroVideoLoading);
-  heroVideo.addEventListener(eventName, playHeroWhenReady);
-});
+['playing', 'pause'].forEach((eventName) => music.addEventListener(eventName, updateMusicButton));
 
 window.addEventListener('scroll', updateTimelineFlower, { passive: true });
 window.addEventListener('resize', updateTimelineFlower);
 
-// Keep the invitation usable if the envelope video cannot be loaded or decoded.
-// A failed download is reported on <source>, a broken file on <video>.
-openingVideo.addEventListener('error', handleOpeningError, { once: true });
-openingVideo.querySelector('source').addEventListener('error', handleOpeningError, { once: true });
-
-loadCriticalFonts();
-maybeStartHeroVideoLoading();
-if (openingVideo.networkState === HTMLMediaElement.NETWORK_EMPTY) openingVideo.load();
-if (openingVideo.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) handleOpeningError();
+loadEverything();
+// The guest may have tapped the envelope before this file arrived.
+if (window.tappedEarly) openInvitation();
